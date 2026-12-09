@@ -1,7 +1,7 @@
 # Postador Pro
 
 > **Quer só instalar a extensão?** Baixe pelo site:
-> **https://postador.hdjlucas.workers.dev** (botão "Baixar extensão").
+> **https://postador.orderly.tec.br** (botão "Baixar extensão").
 >
 > O botão "Code > Download ZIP" aqui do GitHub baixa o projeto inteiro (site,
 > servidor, testes e extensão juntos), não só a extensão. Se você já baixou por
