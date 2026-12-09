@@ -49,6 +49,8 @@
     "binding": "AI"
   },
 
+  // Alternativa ao Resend (hoje o envio usa o Resend: RESEND_API_KEY +
+  // EMAIL_FROM). Enviar a qualquer destinatário por aqui exige Workers Paid.
   // Bucket de e-mail. Exige um domínio habilitado em Email Sending
   // (`npx wrangler email sending enable seudominio.com`), então só entra no
   // arquivo depois que isso existir. Sem o binding, a recuperação de senha cai
@@ -95,7 +97,10 @@
     // Store (não tem `key` no pacote de envio). Separe por vírgula — os dois
     // precisam continuar aqui.
     "EXTENSAO_IDS": "aaegnkekaabiomfkpmpbhodliomgkdna,bcgeojfhaipebhjfadchndghefmkmjca",
-    "EMAIL_FROM": "",
+    // Remetente dos e-mails (recuperação de senha, pagamento confirmado). O
+    // envio sai pelo Resend com o segredo RESEND_API_KEY (guardado no painel
+    // da Cloudflare, nunca aqui); o domínio orderly.tec.br está no Resend.
+    "EMAIL_FROM": "nao-responda@orderly.tec.br",
     "TRIAL_DAYS": "7",
     "SESSION_DAYS": "30",
     "TOKEN_EXTENSAO_DIAS": "30",
