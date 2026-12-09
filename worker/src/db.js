@@ -844,6 +844,13 @@ async function resets_marcarUsado(env, resetId) {
   await env.DB.prepare('UPDATE resets SET usado_em = ? WHERE id = ?').bind(AGORA(), resetId).run();
 }
 
+// Anula todos os pedidos de recuperação ainda abertos da conta. Usado depois
+// que a senha muda por código: os outros códigos pedidos não podem continuar
+// valendo.
+async function resets_anularDoUsuario(env, userId) {
+  await env.DB.prepare('UPDATE resets SET usado_em = ? WHERE user_id = ? AND usado_em IS NULL').bind(AGORA(), userId).run();
+}
+
 async function resets_expurgar(env) {
   const r = await env.DB.prepare('DELETE FROM resets WHERE expira_em <= ?').bind(AGORA()).run();
   return Number(r.meta?.changes || 0);
@@ -999,6 +1006,7 @@ export {
   resets_porTokenHash,
   resets_atualizarExpiraEm,
   resets_marcarUsado,
+  resets_anularDoUsuario,
   resets_expurgar,
 
   rateLimit_atingir,

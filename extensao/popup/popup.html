@@ -20,8 +20,30 @@
       <input type="password" id="login-senha" placeholder="Senha" required>
       <button type="submit" class="botao">Entrar</button>
     </form>
+    <p class="sucesso oculta" id="ok-login"></p>
     <p class="erro oculta" id="erro-login"></p>
+    <p class="link"><a href="#" id="link-esqueci">Esqueci minha senha</a></p>
     <p class="link"><a href="#" id="link-cadastro">Criar conta</a></p>
+  </div>
+
+  <div id="tela-recuperar" class="tela oculta">
+    <p class="aviso"><strong>Esqueci minha senha</strong></p>
+    <form id="form-recuperar-email">
+      <p class="aviso">Digite o e-mail da sua conta. Vamos enviar um código de 6 números.</p>
+      <input type="email" id="rec-email" placeholder="E-mail da conta" required>
+      <button type="submit" class="botao" id="botao-enviar-codigo">Enviar código</button>
+    </form>
+    <form id="form-recuperar-codigo" class="oculta">
+      <p class="aviso" id="rec-instrucao"></p>
+      <input type="text" id="rec-codigo" placeholder="Código de 6 números" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <input type="password" id="rec-senha" placeholder="Nova senha (mín. 8 caracteres)" required minlength="8">
+      <input type="password" id="rec-senha2" placeholder="Repita a nova senha" required minlength="8">
+      <button type="submit" class="botao" id="botao-salvar-senha">Salvar nova senha</button>
+      <p class="link"><a href="#" id="link-reenviar">Não chegou? Enviar outro código</a></p>
+    </form>
+    <p class="sucesso oculta" id="ok-recuperar"></p>
+    <p class="erro oculta" id="erro-recuperar"></p>
+    <p class="link"><a href="#" id="link-recuperar-voltar">Voltar para o login</a></p>
   </div>
 
   <div id="tela-cadastro" class="tela oculta">
@@ -38,6 +60,7 @@
       <button type="submit" class="botao">Criar conta</button>
     </form>
     <p class="erro oculta" id="erro-cadastro"></p>
+    <p class="link oculta" id="esqueci-cadastro"><a href="#" id="link-esqueci-cadastro">Esqueci minha senha</a></p>
     <p class="link"><a href="#" id="link-voltar-login">Já tenho conta</a></p>
   </div>
 

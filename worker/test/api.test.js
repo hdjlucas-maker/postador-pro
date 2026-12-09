@@ -562,6 +562,113 @@ describe('API do Postador Pro sobre Workers + D1', () => {
     expect(segunda.status).toBe(400);
   });
 
+  // Esqueci minha senha pela extensão: código de 6 números por e-mail. Sem
+  // envio de e-mail nos testes, o código volta em `codigoDev` (só com
+  // EXPOSIR_LINK_REDEFINICAO e fora de produção).
+  async function contaDaExtensao(nome) {
+    const email = novoEmail();
+    const cadastro = await post('/api/extensao/cadastro', { nome, email, senha: 'senha-super-segura' }, { Origin: ORIGEM });
+    return { email, token: (await cadastro.json()).token };
+  }
+
+  async function pedirCodigo(email) {
+    const resposta = await post('/api/extensao/recuperar-codigo', { email }, { Origin: ORIGEM });
+    return { status: resposta.status, dados: await resposta.json() };
+  }
+
+  const redefinirComCodigo = (corpo, cabecalhos = {}) =>
+    post('/api/extensao/redefinir-com-codigo', corpo, { Origin: ORIGEM, ...cabecalhos });
+
+  it('troca a senha pelo código, derruba as sessões e não aceita o código de novo', async () => {
+    const { email, token } = await contaDaExtensao('Mara Lins');
+
+    const pedido = await pedirCodigo(email);
+    expect(pedido.status).toBe(200);
+    expect(pedido.dados.codigoDev).toMatch(/^\d{6}$/);
+
+    const ok = await redefinirComCodigo({ email, codigo: pedido.dados.codigoDev, novaSenha: 'senha-nova-segura' });
+    expect(ok.status).toBe(200);
+
+    const antiga = await post('/api/extensao/login', { email, senha: 'senha-super-segura' }, { Origin: ORIGEM });
+    expect(antiga.status).toBe(401);
+    const nova = await post('/api/extensao/login', { email, senha: 'senha-nova-segura' }, { Origin: ORIGEM });
+    expect(nova.status).toBe(200);
+
+    const sessaoAntiga = await SELF.fetch(`${BASE}/api/extensao/licenca`, {
+      headers: { Origin: ORIGEM, Authorization: `Bearer ${token}` }
+    });
+    expect(sessaoAntiga.status).toBe(401);
+
+    const repetido = await redefinirComCodigo({ email, codigo: pedido.dados.codigoDev, novaSenha: 'terceira-senha-segura' });
+    expect(repetido.status).toBe(400);
+  });
+
+  it('o código vale só para a conta que pediu e anula os outros códigos ao trocar a senha', async () => {
+    const a = await contaDaExtensao('Nina Rocha');
+    const b = await contaDaExtensao('Otto Prado');
+
+    const codigoA = (await pedirCodigo(a.email)).dados.codigoDev;
+    const outraConta = await redefinirComCodigo({ email: b.email, codigo: codigoA, novaSenha: 'senha-nova-segura' });
+    expect(outraConta.status).toBe(400);
+
+    const primeiro = (await pedirCodigo(a.email)).dados.codigoDev;
+    const segundo = (await pedirCodigo(a.email)).dados.codigoDev;
+    expect((await redefinirComCodigo({ email: a.email, codigo: segundo, novaSenha: 'senha-nova-segura' })).status).toBe(200);
+    // O primeiro código ainda estava no prazo, mas a troca de senha o anulou.
+    if (primeiro !== segundo) {
+      expect((await redefinirComCodigo({ email: a.email, codigo: primeiro, novaSenha: 'outra-senha-segura' })).status).toBe(400);
+    }
+  });
+
+  it('não revela se o e-mail tem conta ao pedir o código', async () => {
+    const { email } = await contaDaExtensao('Paula Reis');
+    const cadastrado = await pedirCodigo(email);
+    const desconhecido = await pedirCodigo('ninguem-codigo@postador.pro');
+
+    expect(desconhecido.status).toBe(200);
+    expect(desconhecido.dados.mensagem).toBe(cadastrado.dados.mensagem);
+    expect(desconhecido.dados.codigoDev).toBeUndefined();
+  });
+
+  it('recusa código expirado', async () => {
+    const { email } = await contaDaExtensao('Rita Sales');
+    const codigo = (await pedirCodigo(email)).dados.codigoDev;
+    await env.DB.prepare('UPDATE resets SET expira_em = ? WHERE usado_em IS NULL')
+      .bind(new Date(Date.now() - 60000).toISOString())
+      .run();
+
+    expect((await redefinirComCodigo({ email, codigo, novaSenha: 'senha-nova-segura' })).status).toBe(400);
+  });
+
+  it('trava a conta depois de 5 códigos errados, mesmo com o código certo', async () => {
+    const { email } = await contaDaExtensao('Sara Lopes');
+    const codigo = (await pedirCodigo(email)).dados.codigoDev;
+    const errado = codigo === '000000' ? '111111' : '000000';
+
+    for (let i = 0; i < 5; i += 1) {
+      expect((await redefinirComCodigo({ email, codigo: errado, novaSenha: 'senha-nova-segura' })).status).toBe(400);
+    }
+    const travado = await redefinirComCodigo({ email, codigo, novaSenha: 'senha-nova-segura' });
+    expect(travado.status).toBe(429);
+  });
+
+  it('limita os pedidos de código por conta (3 por hora)', async () => {
+    const { email } = await contaDaExtensao('Tais Moura');
+    for (let i = 0; i < 3; i += 1) expect((await pedirCodigo(email)).dados.codigoDev).toBeTruthy();
+    const quarto = await pedirCodigo(email);
+    expect(quarto.status).toBe(200);
+    expect(quarto.dados.codigoDev).toBeUndefined();
+  });
+
+  it('valida a nova senha antes de olhar o código', async () => {
+    const { email } = await contaDaExtensao('Ugo Brito');
+    const codigo = (await pedirCodigo(email)).dados.codigoDev;
+    const curta = await redefinirComCodigo({ email, codigo, novaSenha: 'curta' });
+    expect(curta.status).toBe(400);
+    // A senha curta não gastou o código: ele ainda troca a senha.
+    expect((await redefinirComCodigo({ email, codigo, novaSenha: 'senha-nova-segura' })).status).toBe(200);
+  });
+
   it('restringe o painel a administradores', async () => {
     const comum = novoEmail();
     const cadastro = await post('/api/register', { nome: 'Lena Vaz', email: comum, senha: 'senha-super-segura' });

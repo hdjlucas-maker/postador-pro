@@ -39,6 +39,8 @@ async function enviar(env, { para, assunto, texto, html }) {
     return { enviado: false, motivo: 'email_nao_configurado' };
   }
 
+  if (cfg.RESEND_API_KEY) return enviarPeloResend(cfg, { para, assunto, texto, html });
+
   try {
     const resposta = await env.EMAIL.send({
       to: para,
@@ -52,6 +54,41 @@ async function enviar(env, { para, assunto, texto, html }) {
     return { enviado: true, messageId: resposta?.messageId };
   } catch (erro) {
     log.error('email_falhou', { para, assunto, erro: erro.message });
+    return { enviado: false, motivo: erro.message };
+  }
+}
+
+// Resend: API HTTP simples, plano gratuito (100 e-mails por dia), sem
+// dependência nenhuma. A chave fica só no segredo `RESEND_API_KEY` do Worker
+// (`npx wrangler secret put RESEND_API_KEY`), nunca no repositório. O
+// remetente (`EMAIL_FROM`) precisa ser do domínio verificado no Resend.
+async function enviarPeloResend(cfg, { para, assunto, texto, html }) {
+  try {
+    const resposta = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.RESEND_API_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: `Postador Pro <${cfg.EMAIL_FROM}>`,
+        to: [para],
+        subject: assunto,
+        text: texto,
+        html
+      })
+    });
+
+    const dados = await resposta.json().catch(() => ({}));
+    if (!resposta.ok) {
+      const motivo = dados?.message || `resend_http_${resposta.status}`;
+      log.error('email_falhou', { para, assunto, provedor: 'resend', status: resposta.status, erro: motivo });
+      return { enviado: false, motivo };
+    }
+
+    return { enviado: true, messageId: dados?.id };
+  } catch (erro) {
+    log.error('email_falhou', { para, assunto, provedor: 'resend', erro: erro.message });
     return { enviado: false, motivo: erro.message };
   }
 }
@@ -105,6 +142,38 @@ async function enviarRecuperacao(env, { email, link }) {
   return { enviado: true };
 }
 
+async function enviarCodigoRecuperacao(env, { email, codigo }) {
+  const cfg = configMod.config(env);
+
+  const linhas = [
+    'Recebemos um pedido para redefinir a senha da sua conta no Postador Pro.',
+    '',
+    `Seu código: ${codigo}`,
+    '',
+    `Digite esse código na extensão, junto com a nova senha. Ele vale por ${cfg.RESET_CODIGO_MINUTOS} minutos.`,
+    '',
+    'Se não foi você, ignore esta mensagem. Sua senha atual continua valendo.'
+  ];
+
+  const resultado = await enviar(env, {
+    para: email,
+    assunto: `${codigo} é o seu código — Postador Pro`,
+    texto: linhas.join('\n'),
+    html: paragrafos(linhas)
+  });
+
+  if (!resultado.enviado) {
+    // O código nunca vai para o log em produção: quem lê o log não pode
+    // trocar a senha de um cliente. Fora de produção ele volta ao chamador,
+    // que só o expõe com EXPOSIR_LINK_REDEFINICAO (testes).
+    log.warn('email_codigo_sem_envio', { email, motivo: resultado.motivo });
+    return { enviado: false, codigo };
+  }
+
+  log.info('email_codigo_enviado', { email });
+  return { enviado: true };
+}
+
 async function avisarPagamento(env, { email, nome, plano, expiraEm }) {
   const data = new Date(expiraEm).toLocaleDateString('pt-BR');
 
@@ -130,4 +199,4 @@ async function avisarPagamento(env, { email, nome, plano, expiraEm }) {
   });
 }
 
-export { enviar, enviarRecuperacao, avisarPagamento };
+export { enviar, enviarRecuperacao, enviarCodigoRecuperacao, avisarPagamento };

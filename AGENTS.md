@@ -6,11 +6,11 @@ Extensão de navegador (Chrome, Manifest V3) que publica campanhas em grupos do 
 
 | Comando | O que faz |
 |---|---|
-| `npm test` | 36 testes da extensão (validação de campos, Spintax, seleção do compositor no DOM simulado, transporte da imagem em base64, preparo/validação da imagem e segurança da licença/relógio). |
+| `npm test` | 39 testes da extensão (validação de campos, Spintax, seleção do compositor no DOM simulado, transporte da imagem em base64, preparo/validação da imagem, segurança da licença/relógio e chamadas do "Esqueci minha senha"). |
 | `npm run verificar:extensao` | Confere manifesto, permissões, `key`, arquivos citados, sintaxe de todos os `.js`, referências dos HTML e elementos do DOM usados no JS. Não gera nada. |
 | `npm run empacotar` | Verifica e gera `public/downloads/postador-pro.zip`. |
 | `npm run empacotar:loja` | Gera `dist/postador-pro-loja.zip` (pacote da Chrome Web Store: manifest na raiz, sem a `key`; `dist/` fora do versionamento). Guia: `LOJA.md`. |
-| `npm run test:worker` | `cd worker && npm install` (uma vez) + `npm test` (35 testes da API, vitest + pool do Workers). |
+| `npm run test:worker` | `cd worker && npm install` (uma vez) + `npm test` (46 testes da API, vitest + pool do Workers). |
 
 ## Ordem quando mexer na extensão
 
@@ -27,7 +27,7 @@ Sem isso, o cliente baixa uma versão antiga do zip (já aconteceu). Não versio
 
 - Um teste só: `node tests/<arquivo>.test.mjs` na raiz (usa `node:test` built-in).
 - Extensão: `npm test`.
-- Worker: `cd worker && npm install && npm test` (vitest run, atualmente 35 testes).
+- Worker: `cd worker && npm install && npm test` (vitest run, atualmente 46 testes).
 - Antes de mudar algo: `npm test` e `npm run verificar:extensao` devem passar.
 - Os testes da extensão usam DOM simulado. Publicação real em grupo do Facebook **não está verificada**; se o Facebook mudar o DOM, revisar seletores em `extensao/content/facebook.js`.
 - Pagamento real com InfinitePay e envio de e-mail também não estão verificados.
@@ -52,6 +52,8 @@ O cookie `SameSite` não atravessa `chrome-extension://`, então a extensão usa
 
 - `POST /api/extensao/login` `{email, senha}` → `{token, licenca}`
 - `POST /api/extensao/cadastro` `{nome, email, senha}`
+- `POST /api/extensao/recuperar-codigo` `{email}` — "Esqueci minha senha": manda código de 6 números por e-mail (mesma resposta com ou sem conta)
+- `POST /api/extensao/redefinir-com-codigo` `{email, codigo, novaSenha}` — confere o código e grava a senha
 - `GET /api/extensao/licenca` `Authorization: Bearer <token>`
 - `POST /api/extensao/checkout`, `/reconciliar`, `/sair` `Authorization: Bearer <token>`
 - `GET /api/extensao/planos` — público (preços e limites)
@@ -121,7 +123,8 @@ Contas de administrador (`ADMIN_EMAILS`: hoje `hdjlucas@gmail.com` e `aservicos1
 - **Imagem: o transporte é base64.** O canal de mensagens do Chrome (`chrome.tabs.sendMessage`) só transporta JSON: ArrayBuffer/Blob chegam vazios do outro lado — era isso que causava o "Não é possível ler arquivo" do Facebook, e não bloqueio do navegador. O service worker converte os bytes para base64 (`extensao/lib/imagem.js`), o content script remonta o arquivo real (`base64ParaBytes` + `new File`) e injeta no compositor via `DataTransfer`. **Não voltar a enviar bytes crus por `sendMessage`.** O teste `imagem: base64 chega íntegro...` em `tests/facebook-content.test.mjs` trava essa regressão.
 - **Imagem: a cópia local vive no IndexedDB como bytes (ArrayBuffer), não como Blob.** O formato antigo guardava um Blob, que o Chrome pode liberar separadamente do registro (a imagem "sumia" no meio da campanha — caso de 18/10/2026). A leitura converte registros antigos na primeira vez (`buscarImagemDados`). Se a cópia realmente sumir, `prepararImagemParaEnvio` devolve `interromperFila: true` e a fila **pausa** em vez de queimar todos os destinos restantes (antes ela seguia e falhava 11 grupos seguidos). Teste: `tests/imagem-preparo.test.mjs`.
 - **Avaliar ferramenta:** o popup e as opções abrem `extensao/avaliar/avaliar.html` em janela própria (`chrome.windows.create`), sem sair da página. Nota 4 ou 5 entra **publicada direto** na listagem pública; nota 1 a 3 espera aprovação (`NOTA_PUBLICA_DIRETA` em `worker/src/routes/extensao.js`). A migração `0003` traz avaliações de exemplo (aparecem com etiqueta "exemplo" no painel; substituir/apagar quando houver reais). O painel admin tem a seção **"Avaliações"** (aprovar, ocultar, editar o texto e excluir, com cartão de pendentes no topo); o reenvio do cliente atualiza a avaliação e a devolve para revisão. Uma avaliação por conta. Os testes do worker usam armazenamento isolado por teste: cada teste precisa criar os próprios dados (a conta admin incluída).
-- Recuperação de senha por e-mail **não funciona em produção sem domínio próprio**: precisa de `npx wrangler email sending enable SEUDOMINIO`, binding `EMAIL` no `wrangler.jsonc`, `EMAIL_FROM` nas vars e `wrangler deploy`. Sem isso, o link vai só para o log e o admin redefini a senha pelo painel.
+- **Esqueci minha senha (extensão, v1.0.56):** o popup tem o link na tela de login e junto do erro "Este e-mail já está cadastrado". Fluxo: e-mail -> código de 6 números -> nova senha. O código vale `RESET_CODIGO_MINUTOS` (15), fica no D1 só como hash junto com a conta (tabela `resets`, sem migração nova), aceita `RESET_CODIGO_TENTATIVAS` (5) erros por conta por hora e `RESET_CODIGO_PEDIDOS_POR_HORA` (3) pedidos por conta. Trocar a senha anula os outros códigos, derruba as sessões e limpa a trava de login. O código nunca vai para o log em produção. Testes: `worker/test/api.test.js`, `worker/test/email.test.js` e `tests/recuperar-senha.test.mjs`.
+- **Envio de e-mail:** pelo **Resend** (plano gratuito, 100/dia) quando existem o segredo `RESEND_API_KEY` e a var `EMAIL_FROM` (endereço do domínio verificado no Resend, ex.: `orderly.tec.br`); senão pela binding `EMAIL` da Cloudflare (enviar a qualquer destinatário exige Workers Paid). Sem nenhum dos dois, o e-mail não sai (o link de recuperação do site vai só para o log) e o admin redefine a senha pelo painel. Com o envio ligado, o link de recuperação do site e o aviso de pagamento confirmado também passam a sair por e-mail.
 - O botão "Agendar campanha" foi removido do rodapé do formulário. O agendamento se faz pelo checkbox "Agendar publicação": marcado, o botão principal vira "AGENDAR PUBLICAÇÃO" e salva para o horário escolhido; desmarcado, continua "INICIAR PUBLICAÇÃO" e publica na hora.
 - Um `$('id')` no `options.js`/`popup.js` apontando para elemento inexistente no HTML correspondente quebra a interface inteira (a tela fica só em "Verificando…"). O `npm run verificar:extensao` agora detecta isso e barra o empacotamento.
 - "Usar novamente" funciona para campanhas concluídas ou falhadas, criando uma nova execução com os mesmos textos e destinos.

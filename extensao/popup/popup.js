@@ -9,6 +9,7 @@ const $ = id => document.getElementById(id);
 const telas = {
   login: $('tela-login'),
   cadastro: $('tela-cadastro'),
+  recuperar: $('tela-recuperar'),
   principal: $('tela-principal')
 };
 
@@ -118,6 +119,118 @@ $('form-cadastro').addEventListener('submit', async evento => {
   } catch (erro) {
     $('erro-cadastro').textContent = erro.message || 'Falha ao criar conta.';
     $('erro-cadastro').classList.remove('oculta');
+    // E-mail já cadastrado: oferece a recuperação ali mesmo.
+    $('esqueci-cadastro').classList.toggle('oculta', erro.status !== 409);
+  }
+});
+
+// --- Esqueci minha senha: e-mail -> código -> nova senha -----------------
+
+function avisoRecuperar(tipo, texto) {
+  $('ok-recuperar').classList.add('oculta');
+  $('erro-recuperar').classList.add('oculta');
+  if (!tipo) return;
+  const alvo = tipo === 'ok' ? $('ok-recuperar') : $('erro-recuperar');
+  alvo.textContent = texto;
+  alvo.classList.remove('oculta');
+}
+
+function abrirRecuperacao(email) {
+  $('rec-email').value = email || '';
+  $('form-recuperar-email').classList.remove('oculta');
+  $('form-recuperar-codigo').classList.add('oculta');
+  $('rec-codigo').value = '';
+  $('rec-senha').value = '';
+  $('rec-senha2').value = '';
+  avisoRecuperar(null);
+  mostrar('recuperar');
+  $('rec-email').focus();
+}
+
+async function enviarCodigo() {
+  const email = $('rec-email').value.trim();
+  if (!email) {
+    avisoRecuperar('erro', 'Digite o e-mail da conta.');
+    return false;
+  }
+  $('botao-enviar-codigo').disabled = true;
+  avisoRecuperar(null);
+  try {
+    const dados = await licenca.pedirCodigoRecuperacao(email);
+    $('rec-instrucao').textContent = `${dados.mensagem || 'Enviamos um código para o seu e-mail.'} Confira também a caixa de spam. E-mail: ${email}`;
+    $('form-recuperar-email').classList.add('oculta');
+    $('form-recuperar-codigo').classList.remove('oculta');
+    $('rec-codigo').focus();
+    return true;
+  } catch (erro) {
+    avisoRecuperar('erro', erro.message || 'Não foi possível enviar o código.');
+    return false;
+  } finally {
+    $('botao-enviar-codigo').disabled = false;
+  }
+}
+
+$('link-esqueci').addEventListener('click', evento => {
+  evento.preventDefault();
+  abrirRecuperacao($('login-email').value.trim());
+});
+
+$('link-esqueci-cadastro').addEventListener('click', evento => {
+  evento.preventDefault();
+  abrirRecuperacao($('cad-email').value.trim());
+});
+
+$('link-recuperar-voltar').addEventListener('click', evento => {
+  evento.preventDefault();
+  mostrar('login');
+});
+
+$('form-recuperar-email').addEventListener('submit', evento => {
+  evento.preventDefault();
+  enviarCodigo();
+});
+
+$('link-reenviar').addEventListener('click', evento => {
+  evento.preventDefault();
+  enviarCodigo().then(enviou => {
+    if (enviou) avisoRecuperar('ok', 'Enviamos outro código. Use sempre o mais recente.');
+  });
+});
+
+$('form-recuperar-codigo').addEventListener('submit', async evento => {
+  evento.preventDefault();
+  avisoRecuperar(null);
+  const email = $('rec-email').value.trim();
+  const codigo = $('rec-codigo').value.replace(/\D/g, '');
+  const novaSenha = $('rec-senha').value;
+
+  if (codigo.length !== 6) {
+    avisoRecuperar('erro', 'O código tem 6 números.');
+    return;
+  }
+  if (novaSenha.length < 8) {
+    avisoRecuperar('erro', 'A nova senha precisa ter pelo menos 8 caracteres.');
+    return;
+  }
+  if (novaSenha !== $('rec-senha2').value) {
+    avisoRecuperar('erro', 'As duas senhas não são iguais.');
+    return;
+  }
+
+  $('botao-salvar-senha').disabled = true;
+  try {
+    const dados = await licenca.redefinirSenhaComCodigo({ email, codigo, novaSenha });
+    $('login-email').value = email;
+    $('login-senha').value = '';
+    $('erro-login').classList.add('oculta');
+    $('ok-login').textContent = dados.mensagem || 'Senha redefinida. Entre com a nova senha.';
+    $('ok-login').classList.remove('oculta');
+    mostrar('login');
+    $('login-senha').focus();
+  } catch (erro) {
+    avisoRecuperar('erro', erro.message || 'Não foi possível trocar a senha.');
+  } finally {
+    $('botao-salvar-senha').disabled = false;
   }
 });
 

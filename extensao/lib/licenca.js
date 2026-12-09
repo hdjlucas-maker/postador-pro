@@ -131,6 +131,17 @@ async function cadastro(dados) {
   return resposta;
 }
 
+// Esqueci minha senha: o servidor manda um código de 6 números para o e-mail
+// e depois confere o código junto com a nova senha. Nenhuma das duas chamadas
+// faz login: depois de trocar, a pessoa entra normalmente com a nova senha.
+async function pedirCodigoRecuperacao(email) {
+  return chamarApi('/api/extensao/recuperar-codigo', { metodo: 'POST', corpo: { email } });
+}
+
+async function redefinirSenhaComCodigo({ email, codigo, novaSenha }) {
+  return chamarApi('/api/extensao/redefinir-com-codigo', { metodo: 'POST', corpo: { email, codigo, novaSenha } });
+}
+
 async function sair() {
   const estado = await armazenamento.carregarEstado();
   if (estado.token) {
@@ -203,6 +214,8 @@ export {
   verificarLicenca,
   login,
   cadastro,
+  pedirCodigoRecuperacao,
+  redefinirSenhaComCodigo,
   sair,
   criarCheckout,
   reconciliar,

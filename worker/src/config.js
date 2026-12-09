@@ -94,11 +94,20 @@ function carregarConfig(env) {
     RESET_TOKEN_MINUTES: num(env.RESET_TOKEN_MINUTES, 60),
     PBKDF2_ITERACOES: num(env.PBKDF2_ITERACOES, 100000),
 
-    // O envio depende da binding `EMAIL`, que só existe depois que um domínio é
-    // habilitado em Email Sending. Sem ela o link de recuperação vai para o
-    // log, que serve em desenvolvimento e não serve em produção.
+    // O envio sai pelo Resend (segredo `RESEND_API_KEY`, plano gratuito) ou
+    // pela binding `EMAIL` da Cloudflare (exige Workers Paid para enviar a
+    // qualquer destinatário). O Resend tem prioridade quando os dois existem.
+    // Sem nenhum dos dois, o link/código de recuperação vai só para o log.
     EMAIL_FROM: String(env.EMAIL_FROM || '').trim(),
-    EMAIL_ENABLED: Boolean(env.EMAIL) && Boolean(env.EMAIL_FROM),
+    RESEND_API_KEY: String(env.RESEND_API_KEY || '').trim(),
+    EMAIL_ENABLED: (Boolean(env.RESEND_API_KEY) || Boolean(env.EMAIL)) && Boolean(env.EMAIL_FROM),
+
+    // Código de 6 números para recuperar a senha pela extensão: vale poucos
+    // minutos e aceita poucas tentativas por conta, porque 6 números são só um
+    // milhão de combinações.
+    RESET_CODIGO_MINUTOS: num(env.RESET_CODIGO_MINUTOS, 15),
+    RESET_CODIGO_TENTATIVAS: num(env.RESET_CODIGO_TENTATIVAS, 5),
+    RESET_CODIGO_PEDIDOS_POR_HORA: num(env.RESET_CODIGO_PEDIDOS_POR_HORA, 3),
 
     RATE_LIMITS: {
       registro: num(env.RATE_LIMIT_REGISTRO, 5),
@@ -122,6 +131,11 @@ function carregarConfig(env) {
       reconciliar: 60 * 60 * 1000,
       avaliacoes: 15 * 60 * 1000,
       avaliacao: 60 * 60 * 1000,
+      // Recuperação de senha por código (extensão): por IP e por conta.
+      recuperarCodigo: 60 * 60 * 1000,
+      redefinirCodigo: 60 * 60 * 1000,
+      recuperarCodigoConta: 60 * 60 * 1000,
+      codigoTentativasConta: 60 * 60 * 1000,
       // Cota diária do gerador de textos com IA, por conta.
       gerarTextos: 24 * 60 * 60 * 1000
     }
@@ -176,11 +190,11 @@ function validarConfig(env) {
   if (!cfg.EMAIL_ENABLED) {
     if (cfg.IS_PROD) {
       problemas.push(
-        'E-mail obrigatório em produção: habilite um domínio (`npx wrangler email sending enable SEUDOMINIO`), ' +
-          'adicione a binding EMAIL no wrangler.jsonc e defina EMAIL_FROM.'
+        'E-mail obrigatório em produção: defina EMAIL_FROM (endereço do domínio verificado) e o segredo ' +
+          'RESEND_API_KEY (`npx wrangler secret put RESEND_API_KEY`), ou a binding EMAIL da Cloudflare.'
       );
     } else {
-      avisos.push('E-mail não configurado: o link de recuperação de senha será registrado no log.');
+      avisos.push('E-mail não configurado: o link e o código de recuperação de senha serão registrados no log.');
     }
   }
 

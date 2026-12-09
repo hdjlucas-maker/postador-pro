@@ -8,6 +8,8 @@ import * as billing from '../billing.js';
 import * as log from '../log.js';
 import * as db from '../db.js';
 import * as ia from '../ia.js';
+import * as email from '../email.js';
+import * as crypto from '../crypto.js';
 import * as helpers from './helpers.js';
 
 // Rotas consumidas pela extensão. Aqui não entra campanha, imagem, destino nem
@@ -49,6 +51,22 @@ function resumoLicenca(env, user) {
       iaGeracoesDia: limites.iaGeracoesDia
     }
   };
+}
+
+// Código de 6 números sorteado pela Web Crypto (não `Math.random`). O
+// descarte acima de 4.294.000.000 evita viés no resto da divisão.
+function gerarCodigo() {
+  const numero = new Uint32Array(1);
+  do {
+    globalThis.crypto.getRandomValues(numero);
+  } while (numero[0] >= 4294000000);
+  return String(numero[0] % 1000000).padStart(6, '0');
+}
+
+// O código fica guardado só como hash, junto com a conta: o mesmo código em
+// duas contas gera hashes diferentes e não colide no índice único da tabela.
+function hashDoCodigo(userId, codigo) {
+  return crypto.sha256Hex(`codigo:${userId}:${codigo}`);
 }
 
 function porConta(c) {
@@ -108,6 +126,107 @@ function criar() {
       },
       201
     );
+  });
+
+  // Esqueci minha senha (extensão), passo 1: manda um código de 6 números para
+  // o e-mail. A resposta é a mesma para e-mail cadastrado ou não, para não
+  // revelar quem tem conta. Limites: por IP (rota) e por conta (pedidos por
+  // hora), para ninguém encher a caixa de um cliente.
+  app.post('/recuperar-codigo', security.limiteD1('recuperarCodigo', { max: 5 }), async c => {
+    const env = c.env;
+    const cfg = configMod.config(env);
+    const body = await c.req.json().catch(() => ({}));
+    const emailRecebido = auth.normalizarEmail(body.email);
+    const resposta = {
+      ok: true,
+      mensagem: `Se o e-mail estiver cadastrado, enviamos um código de 6 números. Ele vale por ${cfg.RESET_CODIGO_MINUTOS} minutos.`
+    };
+
+    if (!auth.emailValido(emailRecebido)) return c.json(resposta);
+
+    const user = await db.users_porEmail(env, emailRecebido);
+    if (!user || user.bloqueado) return c.json(resposta);
+
+    const cota = await db.rateLimit_atingir(
+      env,
+      'recuperarCodigoConta',
+      user._id,
+      cfg.JANELAS_RATE_LIMIT.recuperarCodigoConta,
+      cfg.RESET_CODIGO_PEDIDOS_POR_HORA
+    );
+    if (!cota.permitido) {
+      log.warn('codigo_recuperacao_limite', { userId: user._id });
+      return c.json(resposta);
+    }
+
+    const codigo = gerarCodigo();
+    await db.resets_inserir(env, {
+      tokenHash: await hashDoCodigo(user._id, codigo),
+      userId: user._id,
+      criadoEm: new Date(),
+      expiraEm: new Date(Date.now() + cfg.RESET_CODIGO_MINUTOS * 60000),
+      usadoEm: null
+    });
+
+    const envio = await email.enviarCodigoRecuperacao(env, { email: user.email, codigo });
+    if (!envio.enviado && envio.codigo && env.EXPOSIR_LINK_REDEFINICAO && !cfg.IS_PROD) {
+      resposta.codigoDev = envio.codigo;
+    }
+
+    return c.json(resposta);
+  });
+
+  // Passo 2: confere o código e grava a nova senha. Erra demais na mesma
+  // conta, a conta fica uma hora sem aceitar código (os pedidos novos também
+  // não passam do limite por hora). Trocar a senha anula os outros códigos,
+  // derruba as sessões e libera a trava de login por senha errada.
+  app.post('/redefinir-com-codigo', security.limiteD1('redefinirCodigo', { max: 20 }), async c => {
+    const env = c.env;
+    const cfg = configMod.config(env);
+    const body = await c.req.json().catch(() => ({}));
+    const emailRecebido = auth.normalizarEmail(body.email);
+    const codigo = String(body.codigo || '').replace(/\D/g, '');
+    const novaSenha = String(body.novaSenha || '');
+    const invalido = () =>
+      Object.assign(new Error('Código inválido ou expirado. Peça um novo código.'), { status: 400 });
+
+    if (!auth.forcaSenha(novaSenha)) {
+      throw Object.assign(new Error('A senha precisa ter pelo menos 8 caracteres.'), { status: 400 });
+    }
+    if (!auth.emailValido(emailRecebido) || codigo.length !== 6) throw invalido();
+
+    const user = await db.users_porEmail(env, emailRecebido);
+    if (!user || user.bloqueado) throw invalido();
+
+    const tentativas = await db.rateLimit_atingir(
+      env,
+      'codigoTentativasConta',
+      user._id,
+      cfg.JANELAS_RATE_LIMIT.codigoTentativasConta,
+      cfg.RESET_CODIGO_TENTATIVAS
+    );
+    if (!tentativas.permitido) {
+      log.warn('codigo_recuperacao_tentativas', { userId: user._id });
+      throw Object.assign(new Error('Muitas tentativas com código errado. Aguarde uma hora e peça um novo código.'), {
+        status: 429
+      });
+    }
+
+    const registro = await db.resets_porTokenHash(env, await hashDoCodigo(user._id, codigo));
+    if (!registro || registro.userId !== user._id || registro.usadoEm || new Date(registro.expiraEm) <= new Date()) {
+      throw invalido();
+    }
+
+    await db.users_atualizar(env, user._id, {
+      senhaHash: await crypto.hasharSenha(novaSenha, cfg.PBKDF2_ITERACOES),
+      senhaAlteradaEm: new Date()
+    });
+    await db.users_removerCampos(env, user._id, ['loginFalhas', 'bloqueadoAte']);
+    await db.resets_anularDoUsuario(env, user._id);
+    await db.sessions_removerPorUsuario(env, user._id);
+
+    log.info('senha_redefinida_codigo', { userId: user._id });
+    return c.json({ ok: true, mensagem: 'Senha redefinida. Entre com o seu e-mail e a nova senha.' });
   });
 
   // Token válido, licença vencida ainda responde: a extensão precisa saber que
