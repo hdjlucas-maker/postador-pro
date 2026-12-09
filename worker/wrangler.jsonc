@@ -25,6 +25,12 @@
   "routes": [
     { "pattern": "postador.orderly.tec.br", "custom_domain": true }
   ],
+  // OBRIGATÓRIO manter ligados: a extensão fala com a API pelo workers.dev
+  // (API_BASE e host_permissions do manifest). Com `routes` declarado e sem
+  // estas duas linhas, o Wrangler desliga o workers.dev no deploy e a extensão
+  // para de funcionar (aconteceu em 08/12/2026).
+  "workers_dev": true,
+  "preview_urls": true,
 
   // Os arquivos de public/ (landing, redefinir, admin, termos, privacidade) são
   // servidos direto do edge, sem passar pelo Worker. São ilimitados e grátis.
