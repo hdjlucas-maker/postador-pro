@@ -38,3 +38,10 @@
 
 /privacidade.html
   Cache-Control: public, max-age=3600
+
+# O zip da extensão muda a cada versão e tem sempre o mesmo nome. Sem isto, o
+# cache da Cloudflare no domínio postador.orderly.tec.br seguia entregando a
+# versão antiga depois do deploy (caso de 08/12/2026: 1.0.55 no lugar da
+# 1.0.57). `no-cache` obriga a conferir com o servidor a cada download.
+/downloads/*
+  Cache-Control: no-cache, must-revalidate
