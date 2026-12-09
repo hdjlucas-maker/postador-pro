@@ -143,3 +143,12 @@ Função `diagnosticarPagina()` já captura rótulos de botões e diálogos quan
 - Observabilidade já está ligada no `wrangler.jsonc` (`observability.enabled`).
 - Não há alerta automático configurado (e-mail/WhatsApp quando algo quebra).
 
+## Agent skills
+
+### Issue tracker
+
+As tarefas e especificações ficam no GitHub Issues deste repositório (via `gh`). O `TAREFAS.md` continua sendo a lista manual. Ver `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Contexto único: um `CONTEXT.md` e `docs/adr/` na raiz. Ver `docs/agents/domain.md`.

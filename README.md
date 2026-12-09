@@ -1,5 +1,15 @@
 # Postador Pro
 
+> **Quer só instalar a extensão?** Baixe pelo site:
+> **https://postador.hdjlucas.workers.dev** (botão "Baixar extensão").
+>
+> O botão "Code > Download ZIP" aqui do GitHub baixa o projeto inteiro (site,
+> servidor, testes e extensão juntos), não só a extensão. Se você já baixou por
+> aqui, a extensão é a pasta `extensao/` (ou o arquivo
+> `public/downloads/postador-pro.zip`). No Chrome, abra `chrome://extensions`,
+> ligue o "Modo do desenvolvedor", clique em "Carregar sem compactação" e
+> escolha essa pasta.
+
 Extensão de navegador para divulgar produtos em grupos do Facebook, com
 assinatura mensal ou anual e cobrança pela InfinitePay.
 
