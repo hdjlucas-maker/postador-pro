@@ -77,6 +77,9 @@ input {
 .sucesso { color: var(--verde); font-size: 13px; margin: 8px 0 0; }
 .link { text-align: center; margin: 8px 0 0; font-size: 13px; }
 .consentimento { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: var(--texto-suave); margin-bottom: 8px; }
+/* A regra geral de `input` (largura 100%) esticava a caixinha e empurrava o
+   texto para o canto, quebrado em várias linhas. */
+.consentimento input[type="checkbox"] { width: auto; flex: none; margin: 1px 0 0; padding: 0; }
 .cartao {
   background: var(--card);
   border: 1px solid var(--borda);
