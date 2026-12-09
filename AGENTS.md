@@ -66,7 +66,7 @@ O cookie `SameSite` não atravessa `chrome-extension://`, então a extensão usa
 ## Worker / D1 / deploy
 
 - `cd worker && npx wrangler dev` — desenvolvimento local (cria `.wrangler/`; nunca versionar).
-- `cd worker && npx wrangler deploy` — produção (`https://postador.hdjlucas.workers.dev`).
+- `cd worker && npx wrangler deploy` — produção (`https://postador.hdjlucas.workers.dev` e o domínio próprio `https://postador.orderly.tec.br`, declarado em `routes` no `worker/wrangler.jsonc`; domínio ligado só pelo painel some no próximo deploy).
 - `cd worker && npx wrangler d1 migrations apply DB --remote` — só quando houver migração nova.
 - `cd worker && npx wrangler tail` — logs em produção.
 - Segredos (token da InfinitePay, etc.): `wrangler secret put` no painel do Cloudflare, **nunca no repositório**. Variáveis não secretas ficam em `worker/wrangler.jsonc` (`vars`).

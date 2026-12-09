@@ -18,6 +18,14 @@
   "compatibility_date": "2025-09-06",
   "compatibility_flags": ["nodejs_compat"],
 
+  // Domínio próprio do site, além do workers.dev. Precisa ficar AQUI: um
+  // domínio ligado só pelo painel da Cloudflare é removido a cada
+  // `wrangler deploy` (aconteceu em 08/12/2026). O deploy cria o registro DNS
+  // e o certificado sozinho. A extensão continua usando o workers.dev.
+  "routes": [
+    { "pattern": "postador.orderly.tec.br", "custom_domain": true }
+  ],
+
   // Os arquivos de public/ (landing, redefinir, admin, termos, privacidade) são
   // servidos direto do edge, sem passar pelo Worker. São ilimitados e grátis.
   "assets": {
