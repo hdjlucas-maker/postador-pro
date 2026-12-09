@@ -6,7 +6,7 @@ Extensão de navegador (Chrome, Manifest V3) que publica campanhas em grupos do 
 
 | Comando | O que faz |
 |---|---|
-| `npm test` | 39 testes da extensão (validação de campos, Spintax, seleção do compositor no DOM simulado, transporte da imagem em base64, preparo/validação da imagem, segurança da licença/relógio e chamadas do "Esqueci minha senha"). |
+| `npm test` | 45 testes da extensão (validação de campos, Spintax, seleção do compositor no DOM simulado, transporte da imagem em base64, preparo/validação da imagem, segurança da licença/relógio e chamadas do "Esqueci minha senha" e fila depois de encerrar campanha). |
 | `npm run verificar:extensao` | Confere manifesto, permissões, `key`, arquivos citados, sintaxe de todos os `.js`, referências dos HTML e elementos do DOM usados no JS. Não gera nada. |
 | `npm run empacotar` | Verifica e gera `public/downloads/postador-pro.zip`. |
 | `npm run empacotar:loja` | Gera `dist/postador-pro-loja.zip` (pacote da Chrome Web Store: manifest na raiz, sem a `key`; `dist/` fora do versionamento). Guia: `LOJA.md`. |
@@ -128,6 +128,7 @@ Contas de administrador (`ADMIN_EMAILS`: hoje `hdjlucas@gmail.com` e `aservicos1
 - O botão "Agendar campanha" foi removido do rodapé do formulário. O agendamento se faz pelo checkbox "Agendar publicação": marcado, o botão principal vira "AGENDAR PUBLICAÇÃO" e salva para o horário escolhido; desmarcado, continua "INICIAR PUBLICAÇÃO" e publica na hora.
 - Um `$('id')` no `options.js`/`popup.js` apontando para elemento inexistente no HTML correspondente quebra a interface inteira (a tela fica só em "Verificando…"). O `npm run verificar:extensao` agora detecta isso e barra o empacotamento.
 - "Usar novamente" funciona para campanhas concluídas ou falhadas, criando uma nova execução com os mesmos textos e destinos.
+- **Encerrar campanha não trava as outras (v1.0.58):** o encerramento grava a execução como `encerrada` + `pausada: true`. Um início explícito (INICIAR PUBLICAÇÃO / "Usar novamente", que mandam `processar-agora`, ou o alarme `campanha-*` de uma agendada) abre execução nova (`processarFila(forcar, iniciarNova)`); o alarme de cada minuto e o Retomar continuam respeitando o encerramento. Antes, tudo ficava parado sem erro e sem botão Retomar (caso de 08/12/2026). Teste: `tests/fila-apos-encerrar.test.mjs`.
 
 ## Seletores do Facebook (revisar se a publicação quebrar)
 

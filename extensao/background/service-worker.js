@@ -31,8 +31,9 @@ chrome.alarms.onAlarm.addListener(async alarme => {
   } else if (alarme.name === 'processar-fila' || alarme.name === 'processar-fila-delay') {
     await processarFila();
   } else if (alarme.name && alarme.name.startsWith('campanha-')) {
-    // Chegou a hora de uma campanha agendada.
-    await processarFila();
+    // Chegou a hora de uma campanha agendada: é um início escolhido pelo
+    // usuário, então abre execução nova mesmo depois de um encerramento.
+    await processarFila(false, true);
   }
 });
 
@@ -68,12 +69,25 @@ async function atualizarStatus(fase, mensagem, extras = {}) {
   await armazenamento.salvarEstado(estado).catch(() => {});
 }
 
-async function processarFila(forcar = false) {
+async function processarFila(forcar = false, iniciarNova = forcar) {
   if (processando) return { ok: false, erro: 'A publicação anterior ainda está em andamento.' };
   processando = true;
   try {
     const estado = await armazenamento.carregarEstado();
-    if (estado.execucao && estado.execucao.pausada) return { ok: false, erro: 'A fila está pausada porque o Facebook exibiu um aviso. Verifique o Facebook antes de retomar.' };
+    // "Encerrar campanha" grava a execução como encerrada e pausada. Ela
+    // terminou: um clique explícito para iniciar (INICIAR PUBLICAÇÃO ou "Usar
+    // novamente") abre uma execução nova. Antes, a pausa da execução encerrada
+    // barrava todas as campanhas seguintes, sem erro na tela e sem botão
+    // Retomar (caso de 08/12/2026). A checagem automática de cada minuto
+    // (sem iniciarNova) continua respeitando o encerramento; o alarme de uma
+    // campanha agendada conta como início explícito.
+    const execucaoEncerrada = estado.execucao?.fase === 'encerrada';
+    if (iniciarNova && execucaoEncerrada) {
+      estado.execucao = { fase: 'preparando', pausada: false, mensagem: 'Iniciando a campanha.', atualizadoEm: Date.now() };
+      await armazenamento.salvarEstado(estado);
+    } else if (estado.execucao && estado.execucao.pausada) {
+      return { ok: false, erro: 'A fila está pausada porque o Facebook exibiu um aviso. Verifique o Facebook antes de retomar.' };
+    }
     if (estado.execucao?.fase === 'publicando') {
       estado.execucao = { ...estado.execucao, fase: 'erro', pausada: true, confirmacaoPendente: true, mensagem: '⚠ Publicação não confirmada. Verifique o grupo no Facebook antes de retomar. Este grupo não será reprocessado automaticamente.', atualizadoEm: Date.now() };
       await armazenamento.salvarEstado(estado);
